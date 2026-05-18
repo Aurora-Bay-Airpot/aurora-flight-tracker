@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FlightZone — Aurora Bay Flight Tracker</title>
+<style>
+  :root {
+    --sky: #0a0e1a;
+    --sky2: #0f1729;
+    --accent: #00d4ff;
+    --accent2: #7c3aed;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --card: rgba(255,255,255,0.04);
+    --border: rgba(255,255,255,0.08);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--sky); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+  header { background: var(--sky2); border-bottom: 1px solid var(--border); padding: 14px 28px; display: flex; align-items: center; justify-content: space-between; }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-icon { width: 32px; height: 32px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .logo-text { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+  .logo-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .live-badge { background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.3); color: var(--green); font-size: 11px; padding: 4px 10px; border-radius: 20px; display: flex; align-items: center; gap: 5px; }
+  .live-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .main { display: grid; grid-template-columns: 1fr 340px; gap: 0; min-height: calc(100vh - 57px); }
+  .map-area { position: relative; background: radial-gradient(ellipse at 50% 40%, #0d1f3c 0%, #070c18 100%); overflow: hidden; }
+  .map-svg { width: 100%; height: 100%; }
+  .sidebar { background: var(--sky2); border-left: 1px solid var(--border); padding: 20px; overflow-y: auto; }
+  .sidebar h2 { font-size: 12px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+  .stats-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 24px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; }
+  .stat-val { font-size: 22px; font-weight: 700; }
+  .stat-val.green { color: var(--green); }
+  .stat-val.amber { color: var(--amber); }
+  .stat-val.red { color: var(--red); }
+  .stat-label { font-size: 10px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.8px; }
+  .flight-list { display: flex; flex-direction: column; gap: 8px; }
+  .flight-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; cursor: pointer; transition: all 0.2s; }
+  .flight-card:hover, .flight-card.active { border-color: rgba(0,212,255,0.4); background: rgba(0,212,255,0.05); }
+  .fc-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .fc-num { font-weight: 700; font-size: 14px; color: var(--accent); }
+  .fc-status { font-size: 10px; padding: 3px 8px; border-radius: 12px; font-weight: 600; letter-spacing: 0.5px; }
+  .status-on-time { background: rgba(34,197,94,0.15); color: var(--green); }
+  .status-delayed { background: rgba(245,158,11,0.15); color: var(--amber); }
+  .status-boarding { background: rgba(0,212,255,0.15); color: var(--accent); }
+  .fc-route { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .fc-airport { font-weight: 600; font-size: 15px; }
+  .fc-arrow { color: var(--muted); font-size: 12px; }
+  .fc-meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .progress-bar { height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
+  .filter-row { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+  .filter-btn { background: var(--card); border: 1px solid var(--border); color: var(--muted); font-size: 11px; padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: all 0.2s; }
+  .filter-btn.active, .filter-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,212,255,0.08); }
+  .tooltip { position: absolute; background: var(--sky2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 12px; pointer-events: none; display: none; z-index: 10; }
+  .plane-dot { cursor: pointer; }
+  @keyframes fly { 0%{opacity:0.4} 50%{opacity:1} 100%{opacity:0.4} }
+  .plane-trail { animation: fly 2s ease-in-out infinite; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">✈</div>
+    <div>
+      <div class="logo-text">FlightZone Tracker</div>
+      <div class="logo-sub">Aurora Bay International Airport</div>
+    </div>
+  </div>
+  <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+</header>
+<div class="main">
+  <div class="map-area" id="mapArea">
+    <svg id="mapSvg" class="map-svg" viewBox="0 0 720 520" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="tooltip" id="tooltip"></div>
+  </div>
+  <div class="sidebar">
+    <div class="stats-row">
+      <div class="stat"><div class="stat-val green" id="cnt-active">12</div><div class="stat-label">Active</div></div>
+      <div class="stat"><div class="stat-val amber" id="cnt-delayed">3</div><div class="stat-label">Delayed</div></div>
+      <div class="stat"><div class="stat-val red" id="cnt-cancelled">1</div><div class="stat-label">Cancelled</div></div>
+    </div>
+    <h2>Live Flights</h2>
+    <div class="filter-row">
+      <button class="filter-btn active" onclick="filterFlights('all',this)">All</button>
+      <button class="filter-btn" onclick="filterFlights('On Time',this)">On Time</button>
+      <button class="filter-btn" onclick="filterFlights('Delayed',this)">Delayed</button>
+      <button class="filter-btn" onclick="filterFlights('Boarding',this)">Boarding</button>
+    </div>
+    <div class="flight-list" id="flightList"></div>
+  </div>
+</div>
+<script>
+const flights = [
+  { id:'FZ101', from:'ABA', to:'LHR', fromCity:'Aurora Bay', toCity:'London', status:'On Time', progress:72, gate:'A3', aircraft:'B737', altitude:'35,000 ft', speed:'845 km/h', x:540, y:180 },
+  { id:'FZ202', from:'ABA', to:'JFK', fromCity:'Aurora Bay', toCity:'New York', status:'Boarding', progress:0, gate:'B7', aircraft:'A320', altitude:'Ground', speed:'0 km/h', x:200, y:260 },
+  { id:'FZ315', from:'DXB', to:'ABA', fromCity:'Dubai', toCity:'Aurora Bay', status:'On Time', progress:55, gate:'C1', aircraft:'B777', altitude:'38,000 ft', speed:'912 km/h', x:430, y:300 },
+  { id:'FZ408', from:'CDG', to:'ABA', fromCity:'Paris', toCity:'Aurora Bay', status:'Delayed', progress:30, gate:'A9', aircraft:'A380', altitude:'28,000 ft', speed:'780 km/h', x:310, y:150 },
+  { id:'FZ520', from:'ABA', to:'SYD', fromCity:'Aurora Bay', toCity:'Sydney', status:'On Time', progress:88, gate:'D2', aircraft:'B787', altitude:'40,000 ft', speed:'930 km/h', x:620, y:380 },
+  { id:'FZ633', from:'ABA', to:'NRT', fromCity:'Aurora Bay', toCity:'Tokyo', status:'Delayed', progress:45, gate:'B3', aircraft:'A350', altitude:'32,000 ft', speed:'855 km/h', x:150, y:340 },
+  { id:'FZ741', from:'SIN', to:'ABA', fromCity:'Singapore', toCity:'Aurora Bay', status:'On Time', progress:60, gate:'C5', aircraft:'B737', altitude:'36,000 ft', speed:'870 km/h', x:490, y:420 },
+  { id:'FZ855', from:'ABA', to:'YYZ', fromCity:'Aurora Bay', toCity:'Toronto', status:'Boarding', progress:0, gate:'A11', aircraft:'A321', altitude:'Ground', speed:'0 km/h', x:270, y:200 },
+  { id:'FZ962', from:'FCO', to:'ABA', fromCity:'Rome', toCity:'Aurora Bay', status:'Delayed', progress:20, gate:'B9', aircraft:'A330', altitude:'22,000 ft', speed:'720 km/h', x:360, y:240 },
+];
+
+let activeFilter = 'all';
+let selectedId = null;
+
+function renderMap() {
+  const svg = document.getElementById('mapSvg');
+  // Grid lines
+  let html = '';
+  for(let i=0;i<8;i++) html += `<line x1="${i*90+40}" y1="20" x2="${i*90+40}" y2="500" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>`;
+  for(let i=0;i<6;i++) html += `<line x1="20" y1="${i*80+40}" x2="700" y2="${i*80+40}" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>`;
+  // Aurora Bay hub
+  html += `<circle cx="360" cy="260" r="18" fill="none" stroke="rgba(0,212,255,0.4)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+  html += `<circle cx="360" cy="260" r="6" fill="#00d4ff" opacity="0.9"/>`;
+  html += `<text x="360" y="288" fill="rgba(0,212,255,0.8)" text-anchor="middle" font-size="10" font-family="Segoe UI,sans-serif" font-weight="600">ABA</text>`;
+  // Routes
+  flights.forEach(f => {
+    const isSelected = f.id === selectedId;
+    html += `<line x1="${f.x}" y1="${f.y}" x2="360" y2="260" stroke="rgba(124,58,237,${isSelected?0.5:0.15})" stroke-width="${isSelected?1.5:0.8}" stroke-dasharray="5 4"/>`;
+  });
+  // Planes
+  flights.forEach(f => {
+    const col = f.status==='On Time'?'#22c55e':f.status==='Boarding'?'#00d4ff':'#f59e0b';
+    const isSelected = f.id === selectedId;
+    html += `<g class="plane-dot" onclick="selectFlight('${f.id}')" transform="translate(${f.x},${f.y})">
+      <circle r="${isSelected?10:7}" fill="${col}" opacity="${isSelected?0.3:0.15}"/>
+      <circle r="${isSelected?5:4}" fill="${col}" opacity="${isSelected?1:0.8}"/>
+      <text y="16" text-anchor="middle" fill="${col}" font-size="9" font-family="Segoe UI,sans-serif" font-weight="600">${f.id}</text>
+    </g>`;
+  });
+  svg.innerHTML = html;
+}
+
+function renderList() {
+  const list = document.getElementById('flightList');
+  const filtered = activeFilter==='all' ? flights : flights.filter(f=>f.status===activeFilter);
+  list.innerHTML = filtered.map(f => {
+    const isActive = f.id===selectedId;
+    const statusClass = f.status==='On Time'?'status-on-time':f.status==='Boarding'?'status-boarding':'status-delayed';
+    return `<div class="flight-card ${isActive?'active':''}" onclick="selectFlight('${f.id}')">
+      <div class="fc-header"><span class="fc-num">${f.id}</span><span class="fc-status ${statusClass}">${f.status}</span></div>
+      <div class="fc-route">
+        <span class="fc-airport">${f.from}</span><span class="fc-arrow">→</span><span class="fc-airport">${f.to}</span>
+        <span style="font-size:11px;color:var(--muted);margin-left:4px">${f.fromCity} → ${f.toCity}</span>
+      </div>
+      <div class="fc-meta"><span>Gate ${f.gate}</span><span>${f.aircraft}</span><span>${f.altitude}</span></div>
+      ${f.progress>0?`<div class="progress-bar"><div class="progress-fill" style="width:${f.progress}%"></div></div>`:''}
+    </div>`;
+  }).join('');
+}
+
+function selectFlight(id) {
+  selectedId = selectedId===id ? null : id;
+  renderMap(); renderList();
+}
+
+function filterFlights(filter, btn) {
+  activeFilter = filter;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderList();
+}
+
+renderMap(); renderList();
+setInterval(()=>{ renderMap(); }, 3000);
+</script>
+</body>
+</html>
